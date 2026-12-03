@@ -40,6 +40,9 @@ In this post I will show you how my home network is split into VLANs, why I move
 | 50 | K8s | 192.168.50.0/24 | The Kubernetes nodes (since 21 November) |
 | 70 | Storage | 192.168.70.0/24 | The NAS |
 
+![vlan-segmentation-diagram](/images/vlan-segmentation-diagram.png)
+*How my network is split. Every VLAN goes through the router, and the red dashed arrows are traffic it drops.*
+
 The router has one VLAN interface for each of these on `ether1`, and each interface has the `.1` address of its subnet as the gateway.
 
 ## Trunk and access ports
