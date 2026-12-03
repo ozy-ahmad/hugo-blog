@@ -26,6 +26,9 @@ In this post I will show you how my home network is split into VLANs, why I move
 
 - A Synology NAS for storage.
 
+![homelab-network-gear](/images/homelab-network-gear.jpg)
+*My Ruijie switch (left) and the MikroTik hEX router (white, in the middle).*
+
 ## My VLANs
 
 | VLAN | Name | Subnet | What's on it |
