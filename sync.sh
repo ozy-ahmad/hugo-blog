@@ -132,8 +132,24 @@ if [ ! -d "$HUGO_POSTS" ]; then
     mkdir -p "$HUGO_POSTS"
 fi
 
-# Sync posts (trailing slash on source copies contents, not the folder itself)
-rsync -av --delete "$OBSIDIAN_POSTS/" "$HUGO_POSTS/"
+# Posts with `draft: true` or `publish: false` in their front matter never leave the vault:
+# this repo is public, and drafts can hold private notes. Only the front matter is checked.
+mapfile -t DRAFT_POSTS < <(awk '
+    FNR == 1 { fm = 0 }
+    /^---[[:space:]]*$/ { fm++; next }
+    fm == 1 && /^(draft:[[:space:]]*true|publish:[[:space:]]*false)[[:space:]]*$/ { print FILENAME; nextfile }
+' "$OBSIDIAN_POSTS"/*.md)
+PUBLISHED_POSTS=()
+for f in "$OBSIDIAN_POSTS"/*.md; do
+    [[ " ${DRAFT_POSTS[*]} " == *" $f "* ]] || PUBLISHED_POSTS+=("$f")
+done
+for f in "${DRAFT_POSTS[@]}"; do echo "  ⏭️  Draft, not synced: $(basename "$f")"; done
+
+# Sync posts (trailing slash on source copies contents, not the folder itself).
+# --delete-excluded also removes a post from Hugo if it is turned back into a draft.
+rsync -av --delete --delete-excluded \
+    --exclude-from=<(for f in "${DRAFT_POSTS[@]}"; do basename "$f" | sed 's/[][*?\\]/\\&/g; s#^#/#'; done) \
+    "$OBSIDIAN_POSTS/" "$HUGO_POSTS/"
 echo "✅ Posts synced."
 
 # =============================================================================
@@ -152,9 +168,9 @@ else
     fi
     
     # Copy only the images a post links to (![[name.png]] or ![[name.png|alt]]), so screenshots
-    # from other vault notes never reach the public repo. --delete-excluded removes the rest.
+    # from other vault notes or drafts never reach the public repo. --delete-excluded removes the rest.
     rsync -av --delete-excluded \
-        --include-from=<(grep -ohiP '!\[\[\K[^\]|]+\.(png|jpe?g|webp|gif|svg)(?=(\|[^\]]*)?\]\])' "$OBSIDIAN_POSTS"/*.md | sed 's#.*/##; s#^#/#' | sort -u) \
+        --include-from=<(grep -ohiP '!\[\[\K[^\]|]+\.(png|jpe?g|webp|gif|svg)(?=(\|[^\]]*)?\]\])' "${PUBLISHED_POSTS[@]}" /dev/null | sed 's#.*/##; s#^#/#' | sort -u) \
         --exclude='*' \
         "$OBSIDIAN_ATTACHMENTS/" "$HUGO_IMAGES/"
     echo "✅ Images synced (only those used by posts)."
