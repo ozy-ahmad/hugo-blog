@@ -1,7 +1,7 @@
  FROM mcr.microsoft.com/devcontainers/base:debian
  
  # Install Hugo extended version
- ARG HUGO_VERSION=0.169.0
+ ARG HUGO_VERSION=0.171.0
  RUN ARCH=$(dpkg --print-architecture) && \
     curl -fsSL "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-${ARCH}.deb" -o hugo.deb \
      && dpkg -i hugo.deb \
