@@ -102,8 +102,8 @@ Sometimes we need to be physically at the server to do something, for example a 
 | Second Tailscale subnet router on the NAS | ✅ Done 2 Nov |
 | Emergency SSH and DSM access through the Cloudflare tunnel, email login only | ✅ Done 2 Nov |
 | Tailscale split DNS for my home domains | ✅ Done |
-| Second healthcheck from the MikroTik, to tell "internet down" from "NAS down" | ⏳ Open |
-| Remote power control (BIOS power-on after AC loss, check for Intel AMT) | ⏳ Open |
+| Second healthcheck from the MikroTik, to tell "internet down" from "NAS down" | ➖ Skipped. Opening my Obsidian sync site tells me the same thing |
+| Remote power control (BIOS power-on after AC loss, check for Intel AMT) | 🟡 BIOS part done: the host powered itself on in a planned unplug test on 26 Nov. AMT or a smart plug is still open |
 
 Next time, before I ask anyone at home to press a button, I will:
 
