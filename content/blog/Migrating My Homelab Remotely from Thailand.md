@@ -96,6 +96,8 @@ I got back in through a Cloudflare tunnel that was already running on the Synolo
 
 At 14:22 my family gave the server's power button a short press. It shut down cleanly and came back up with everything on it.
 
+I wrote the full post-mortem, with the timeline, the root cause and the broken UPS shutdown I found that day, in [When the Proxmox Host Fell Off the Network](/blog/nic-hang-post-mortem/).
+
 My own changes didn't cause the outage, because I stuck to remote-safe tasks. The problem was having one box doing two critical jobs. The fix was already in my notes as an optional step, a second Tailscale subnet router on the Synology, and I hadn't done it. I set it up that afternoon and tested it, and the NAS took over as the primary route for all four subnets.
 
 It runs as a Docker Compose project in Synology's Container Manager. This is my compose file today (it also has VLAN 50 now):
