@@ -68,7 +68,7 @@
         z-index: 100;
     }
 
-    nav.nav {
+    nav.header-nav {
         position: relative;
     }
 
@@ -86,7 +86,7 @@
     }
 
     /* Right sidebar menu */
-    nav.nav #menu {
+    nav.header-nav #menu {
         display: none;
         position: fixed;
         top: 0;
@@ -105,31 +105,31 @@
     }
 
     /* Dark mode sidebar */
-    [data-theme="dark"] nav.nav #menu {
+    [data-theme="dark"] nav.header-nav #menu {
         background: rgba(30, 30, 30, 0.5);
     }
 
     /* Show menu when active */
-    nav.nav #menu.active {
+    nav.header-nav #menu.active {
         display: flex;
         transform: translateX(0);
     }
 
-    nav.nav #menu li {
+    nav.header-nav #menu li {
         margin: 0.75rem 0;
         padding: 0.5rem 0;
         border-bottom: 1px solid rgba(0, 0, 0, 0.1);
     }
 
-    [data-theme="dark"] nav.nav #menu li {
+    [data-theme="dark"] nav.header-nav #menu li {
         border-color: rgba(255, 255, 255, 0.1);
     }
 
-    nav.nav #menu li:last-child {
+    nav.header-nav #menu li:last-child {
         border-bottom: none;
     }
 
-    nav.nav #menu li a {
+    nav.header-nav #menu li a {
         font-size: 1.1rem;
     }
 }

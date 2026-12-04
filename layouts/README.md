@@ -7,8 +7,8 @@ This directory contains custom layouts that override the PaperMod theme defaults
 | File | Purpose |
 |------|---------|
 | `index.html` | Custom homepage with centered profile image + recent posts section |
-| `partials/header.html` | Added mobile hamburger menu for responsive navigation |
-| `partials/footer.html` | Simplified footer with dynamic copyright year only |
+| `partials/header.html` | PaperMod header (synced to theme 1181196) plus a mobile hamburger menu |
+| `partials/footer.html` | PaperMod footer (synced to theme 1181196) with copyright only, no attribution |
 | `partials/search-modal.html` | Custom search modal with Fuse.js integration |
 | `_default/baseof.html` | Base template for all pages |
 
@@ -18,8 +18,8 @@ When upgrading PaperMod, check if these overrides need updates:
 
 ```bash
 # Compare your customizations with theme defaults
-diff layouts/partials/header.html themes/PaperMod/layouts/partials/header.html
-diff layouts/partials/footer.html themes/PaperMod/layouts/partials/footer.html
+diff layouts/partials/header.html themes/PaperMod/layouts/_partials/header.html
+diff layouts/partials/footer.html themes/PaperMod/layouts/_partials/footer.html
 ```
 
 ## Key Customizations
