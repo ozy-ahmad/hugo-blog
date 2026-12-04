@@ -45,7 +45,14 @@ In this post I will show you how my home network is split into VLANs, why I move
 ![vlan-segmentation-diagram](/images/vlan-segmentation-diagram.png)
 *How my network is split. Every VLAN goes through the router, and the red dashed arrows are traffic it drops.*
 
-The router has one VLAN interface for each of these on `ether1`, and each interface has the `.1` address of its subnet as the gateway.
+The router has one VLAN interface for each of these on `ether1`, and each interface has the `.1` address of its subnet as the gateway. For VLAN 50 it is two commands on the MikroTik:
+
+```routeros
+/interface vlan add name=vlan50-k8s vlan-id=50 interface=ether1
+/ip address add address=192.168.50.1/24 interface=vlan50-k8s
+```
+
+The other VLANs are the same, only the name, ID and subnet change.
 
 ## Trunk and access ports
 
@@ -64,7 +71,30 @@ The router port has to be a trunk, because the router is the gateway for all of 
 
 The access point has two Wi-Fi networks: my internal Wi-Fi on VLAN 20 and a guest Wi-Fi on VLAN 30. The guest network can't reach my internal network.
 
-Port 4 was an access port on VLAN 40 until 21 November. To move the cluster I turned it into a trunk with native VLAN 40, so the Proxmox host's own address stays untagged and the VMs can be tagged with VLAN 50 or 70. On the Proxmox side, I made the `vmbr0` bridge VLAN-aware.
+Port 4 was an access port on VLAN 40 until 21 November. To move the cluster I turned it into a trunk with native VLAN 40, so the Proxmox host's own address stays untagged and the VMs can be tagged with VLAN 50 or 70. On the Proxmox side, I made the `vmbr0` bridge VLAN-aware. The last two lines are what I added in `/etc/network/interfaces`:
+
+```text
+auto vmbr0
+iface vmbr0 inet static
+    address 192.168.40.10/24
+    gateway 192.168.40.1
+    bridge-ports nic0
+    bridge-stp off
+    bridge-fd 0
+    bridge-vlan-aware yes
+    bridge-vids 2-4094
+```
+
+Then `ifreload -a` applies it without a reboot. The untagged traffic from the switch (VLAN 40) still reaches the host, so the host address keeps working.
+
+After that, each Talos VM only needs a VLAN tag on its network card. A worker node has two:
+
+```text
+net0: virtio=...,bridge=vmbr0,tag=50
+net1: virtio=...,bridge=vmbr0,tag=70
+```
+
+`net0` is the node network on VLAN 50, and `net1` is the storage interface to the NAS on VLAN 70.
 
 ## The problem with VLAN 40
 
@@ -86,15 +116,15 @@ Rules are checked from the top, and the first rule that matches wins. My forward
 
 3. Accept rules for each VLAN pair that should talk, for example clients to the NAS, and each VLAN to the internet.
 
-4. Rule 21: guest (`192.168.30.0/24`) to any `192.168.0.0/16` address is dropped and logged.
+4. Rule 27: guest (`192.168.30.0/24`) to any `192.168.0.0/16` address is dropped and logged.
 
-5. Rules 26–40, all with a `K8S:` comment: who may reach the cluster, what the cluster may reach, and then a drop.
+5. Rules 32–46, all with a `K8S:` comment: who may reach the cluster, what the cluster may reach, and then a drop.
 
-6. Rule 41: drop everything else, logged.
+6. Rule 47: drop everything else, logged.
 
 That last rule makes it default-deny. Any traffic between VLANs that I didn't write an accept rule for gets dropped.
 
-Rule order matters more than I thought. When I quizzed myself on my own rules, I thought a DNS query from VLAN 50 matched rule 31 (`K8S: DNS -> Pi-hole`). That was wrong, because rules 1–4 at the top already allow DNS from every VLAN and match first. If I moved the VLAN 50 drop (rule 40) above rule 31, DNS would still work through rules 1–4, but the rules below 31 would stop matching, so MinIO, Uptime Kuma push, monitoring and the Homepage widgets would break.
+Rule order matters more than I thought. When I quizzed myself on my own rules, I thought a DNS query from VLAN 50 matched rule 37 (`K8S: DNS -> Pi-hole`). That was wrong, because rules 1–4 at the top already allow DNS from every VLAN and match first. If I moved the VLAN 50 drop (rule 46) above rule 37, DNS would still work through rules 1–4, but the rules below 37 would stop matching, so MinIO, Uptime Kuma push, monitoring and the Homepage widgets would break.
 
 ## The VLAN 50 rules
 
@@ -120,7 +150,25 @@ Out of VLAN 50:
 
 - The Homepage dashboard widgets, and a ping to the switch.
 
-Then rule 40, `K8S: drop to local VLANs`, drops everything else that comes in from VLAN 50. Rule 41 at the bottom would catch it anyway, but rule 40 keeps VLAN 50 locked even if the order changes later.
+Then rule 46, `K8S: drop to local VLANs`, drops everything else that comes in from VLAN 50. Rule 47 at the bottom would catch it anyway, but rule 46 keeps VLAN 50 locked even if the order changes later.
+
+Here are a few of these rules from my router export, so you can see what they look like:
+
+```routeros
+/ip firewall filter
+add action=accept chain=forward comment="K8S: DNS -> Pi-hole" \
+    dst-address=192.168.40.20 dst-port=53 in-interface=vlan50-k8s protocol=udp
+add action=accept chain=forward comment="K8S: MinIO S3" \
+    dst-address=192.168.70.254 dst-port=9000 in-interface=vlan50-k8s protocol=tcp
+add action=accept chain=forward comment="K8S: -> WAN1" \
+    in-interface=vlan50-k8s out-interface=ether2
+add action=accept chain=forward comment="K8S: monitoring -> Proxmox" \
+    dst-address=192.168.40.10 dst-port=9100,8006 in-interface=vlan50-k8s protocol=tcp
+add action=drop chain=forward comment="K8S: drop to local VLANs" \
+    in-interface=vlan50-k8s
+```
+
+Be careful: `add` puts a new rule at the bottom of the chain, below the final drop, so it never matches. When I added these, I used `place-before=[find comment="Drop all other forward"]` so each rule landed above rule 47.
 
 One thing I learned here: Tailscale traffic doesn't arrive from a `100.x` address. My Tailscale subnet routers SNAT it, so the cluster sees the router's LAN address: a container on VLAN 40, or the NAS on VLAN 70. That's why the "into VLAN 50" rules allow `192.168.40.0/24` and the NAS too, as well as my client VLAN. Without it I would lose `kubectl` and the web UIs over Tailscale.
 
@@ -164,7 +212,36 @@ The monitoring rule on the router lets VLAN 50 reach the Proxmox host on port 80
 
 I already had a Cilium network policy (Cilium is my Kubernetes network plugin) that blocks normal app pods from the Proxmox VLAN. But it skipped whole namespaces, like `monitoring` and `homepage`. Grafana runs in `monitoring`, so when I checked, a Grafana pod could still reach 8006.
 
-I fixed it with a second Cilium policy that applies to every namespace. Now only three pods may reach the Proxmox host: the Proxmox exporter and Homepage on 8006, and Prometheus on 9100. I tested it after the change:
+I fixed it with a second Cilium policy that applies to every namespace. Now only three pods may reach the Proxmox host: the Proxmox exporter and Homepage on 8006, and Prometheus on 9100. This is the main part of it:
+
+```yaml
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: deny-proxmox-api-except-allowed
+spec:
+  enableDefaultDeny: { egress: false, ingress: false }
+  endpointSelector:
+    matchExpressions:
+      - { key: io.kubernetes.pod.namespace, operator: NotIn, values: [monitoring, homepage] }
+  egressDeny:
+    - toCIDR: [192.168.40.10/32]
+specs:
+  - description: monitoring pods other than pve-exporter and Prometheus
+    enableDefaultDeny: { egress: false, ingress: false }
+    endpointSelector:
+      matchExpressions:
+        - { key: io.kubernetes.pod.namespace, operator: In, values: [monitoring] }
+        - { key: app, operator: NotIn, values: [pve-exporter] }
+        - { key: app.kubernetes.io/name, operator: NotIn, values: [prometheus] }
+    egressDeny:
+      - toCIDR: [192.168.40.10/32]
+  # plus the same block for the homepage namespace, allowing only Homepage
+```
+
+In this policy, `egressDeny` wins over any allow rule, and because it only blocks this one address, pods can still reach other VLAN 40 hosts like Pi-hole. I also set `enableDefaultDeny: false` so Cilium doesn't put every selected pod into default-deny, which broke things for me once before.
+
+I tested it after the change:
 
 - Grafana pod: 8006 and 9100 time out, and DNS still works.
 
