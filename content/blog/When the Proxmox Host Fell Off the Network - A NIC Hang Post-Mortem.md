@@ -80,7 +80,9 @@ ExecStartPre=-/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/nut-client.
 ExecStartPre=/bin/sleep 120
 ```
 
-Three weeks later, on 24 November, a real 1.5-hour power cut drained the UPS, and NUT shut everything down cleanly. So the fix works. What happened after the power came back is another story for another post.
+Three weeks later, on 24 November, a real 1.5-hour power cut drained the UPS, and NUT shut everything down cleanly. So the fix worked for the problem I had on 2 November.
+
+It didn't last, though. When the power came back, the battery was still below 10 %, so the UPS reported low battery, and `nut-monitor` shut the host down again on every boot. That same day I replaced this override with a boot guard. It keeps the 2-minute delay, then waits up to about 55 minutes until the UPS is on mains with no low-battery or forced-shutdown flag before `nut-monitor` starts. So don't copy the override above as it is. I haven't tested the guard in a real low-battery boot yet. In a planned unplug test on 26 November it started right away, because the battery wasn't low. The full story is for another post.
 
 The outage also left my Proxmox Backup Server container (CT 105) unable to open its datastore on the NAS (`Permission denied (os error 13)`). `pct reboot 105` fixed it that time. It came back after the 24 November outage too, and I still don't know the real cause.
 
@@ -98,7 +100,7 @@ Sometimes we need to be physically at the server to do something, for example a 
 |---|---|
 | NIC offloads off, kept after reboot | ✅ Done 2 Nov |
 | NAS uses two DNS servers: the Pi-hole on the NAS first, then `1.1.1.1` | ✅ Done 2 Nov |
-| Fix the NUT override (`TimeoutStartSec=180`) | ✅ Done 2 Nov, proven by the 24 Nov power cut |
+| Fix the NUT override (`TimeoutStartSec=180`) | ✅ Done 2 Nov. Replaced on 24 Nov by a boot guard that waits for the battery to recover |
 | Second Tailscale subnet router on the NAS | ✅ Done 2 Nov |
 | Emergency SSH and DSM access through the Cloudflare tunnel, email login only | ✅ Done 2 Nov |
 | Tailscale split DNS for my home domains | ✅ Done |
