@@ -176,6 +176,13 @@ else
     echo "✅ Images synced (only those used by posts)."
 fi
 
+# Images still byte-identical to the committed copy after the rsync. Re-saving a JPEG or PNG
+# always changes its bytes, so these are put back after compression; otherwise every sync PR
+# would rewrite images from other posts that did not change.
+mapfile -t UNCHANGED_IMAGES < <(comm -23 \
+    <(git -c core.quotePath=false ls-files -- "$HUGO_IMAGES" | sort) \
+    <(git -c core.quotePath=false ls-files -m -- "$HUGO_IMAGES" | sort))
+
 # =============================================================================
 # Step 4: Compress images and convert Obsidian image links
 # =============================================================================
@@ -306,6 +313,11 @@ for md_file in md_files:
 
 print("Done.")
 PYTHON_SCRIPT
+
+if [ ${#UNCHANGED_IMAGES[@]} -gt 0 ]; then
+    git checkout HEAD -- "${UNCHANGED_IMAGES[@]}"
+    echo "↩️  Kept ${#UNCHANGED_IMAGES[@]} unchanged image(s) as committed."
+fi
 
 echo "✅ Images processed."
 
