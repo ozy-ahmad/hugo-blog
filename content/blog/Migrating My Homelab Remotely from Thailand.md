@@ -42,7 +42,17 @@ I split the work into two stages.
 
 **Stage B, at home:** make the Proxmox bridge VLAN-aware, turn the switch port into a trunk, and move the cluster to VLAN 50.
 
-My plan also listed five things not to touch remotely: the two switch ports, the Proxmox network config, the router settings that serve the host and CT 101, new firewall drop rules, and tagging the running Talos VMs with VLAN 50. Getting any of those wrong would cut the path Tailscale uses.
+My plan also listed five things not to touch remotely. Getting any of them wrong would cut the path Tailscale uses:
+
+| Don't touch remotely | Why |
+|---|---|
+| Switch port 4 (Proxmox host) and port 1 (router trunk) | A wrong VLAN mode cuts off the host and CT 101 |
+| Proxmox `/etc/network/interfaces` (`vmbr0`, `ifreload -a`) | A broken bridge takes the host off the network |
+| Router settings that serve the host and CT 101 (`ether1`, VLAN 40 address and DHCP) | Same result from the router side |
+| New firewall drop rules | A wrong drop can block Tailscale's return traffic |
+| Tagging the running Talos VMs with VLAN 50 | The port and bridge didn't carry VLAN 50 yet, so the VMs would go offline |
+
+Everything else (Argo CD, new router address lists, a new NFS share or a Git branch) only added new things without changing what was already running, so it was safe to do remotely.
 
 Honestly, I didn't keep that list in my head. I just stuck to the tasks marked as remote-safe and left the rest for later.
 
@@ -62,7 +72,7 @@ Sprint 2 prepared the network for VLAN 50 without changing anything already in u
 
 - Trunked two empty switch ports, never the one the host uses.
 
-For every router change I used MikroTik's Safe Mode. If my SSH session drops before I commit, RouterOS rolls everything back after about nine minutes, so a bad router change can't lock me out while I'm in another country.
+For every router change I used MikroTik's Safe Mode. In the RouterOS terminal, I press `Ctrl+X` before running any command, and press `Ctrl+X` again when I'm done and my session still works. If my SSH session drops before that, RouterOS rolls everything back after about nine minutes, so a bad router change can't lock me out while I'm in another country.
 
 ## Rebuilding the cluster over Tailscale
 
@@ -88,11 +98,54 @@ At 14:22 my family gave the server's power button a short press. It shut down cl
 
 My own changes didn't cause the outage, because I stuck to remote-safe tasks. The problem was having one box doing two critical jobs. The fix was already in my notes as an optional step, a second Tailscale subnet router on the Synology, and I hadn't done it. I set it up that afternoon and tested it, and the NAS took over as the primary route for all four subnets.
 
+It runs as a Docker Compose project in Synology's Container Manager. This is my compose file today (it also has VLAN 50 now):
+
+```yaml
+services:
+  tailscale:
+    image: tailscale/tailscale:v1.104.4
+    container_name: tailscale
+    hostname: synology-nas
+    network_mode: host                # needed to route into the home subnets
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./state:/var/lib/tailscale    # keeps the login across restarts
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY}      # from a .env file, never in the compose file
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_HOSTNAME=synology-nas
+      - TS_USERSPACE=false
+      - TS_ROUTES=192.168.20.0/24,192.168.40.0/24,192.168.50.0/24,192.168.70.0/24
+      - TS_ACCEPT_DNS=false
+    restart: unless-stopped
+```
+
+`TS_ACCEPT_DNS=false` is important for me. If the NAS took its DNS from Tailscale, it would depend on the Pi-holes again, which was the problem during the outage. After it started, I approved the routes in the Tailscale admin console and turned off key expiry for this machine.
+
+Tailscale picks one primary router per subnet and fails over to the other one. To see which one is primary:
+
+```bash
+tailscale status --json | jq '.Peer[] | {HostName, PrimaryRoutes}'
+```
+
 ## Coming home: the on-site cutover
 
 I got back on 20 November and did Stage B on the 21st.
 
-Even at home I added safety nets. I ran `tailscale set --accept-routes=false` on my laptop, so my rollback path went over the local network and not through CT 101. Before making the Proxmox bridge VLAN-aware, I started a five-minute `systemd-run` timer that would restore the old network config on its own, and cancelled it once the checks passed.
+Even at home I added safety nets. I ran `tailscale set --accept-routes=false` on my laptop, so my rollback path went over the local network and not through CT 101. Before that, my laptop was reaching the switch and the Proxmox host through Tailscale even though I was sitting next to them.
+
+Before making the Proxmox bridge VLAN-aware, I started a five-minute rollback timer on the host itself:
+
+```bash
+cp /etc/network/interfaces /root/interfaces.bak
+systemd-run --on-active=5min --unit=vmbr0-rollback /bin/sh -c 'cp /root/interfaces.bak /etc/network/interfaces && ifreload -a'
+```
+
+Because it runs on the host, it still works if the network drops, and after five minutes the old config comes back on its own. My checks passed, so I cancelled it with `systemctl stop vmbr0-rollback.timer`.
 
 The draft PRs had aged in three weeks. The `homelab-gitops` branch was 48 commits behind `main`, and the `homelab-infra` branch hit three merge conflicts. I rebased both before merging.
 
