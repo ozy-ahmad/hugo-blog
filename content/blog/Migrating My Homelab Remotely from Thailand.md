@@ -27,7 +27,7 @@ I didn't want to wait. The whole point of GitOps is that Git can rebuild the clu
 
 ## The single point of failure
 
-My remote access had one weak spot. Tailscale gets me into my home network through a subnet router, and that router is a small LXC container (CT 101) on `homelab10`. The same container also runs my main Pi-hole.
+My remote access had one weak spot. Tailscale gets me into my home network through a subnet router (a machine that forwards Tailscale traffic into my local networks). That router is a small LXC container (CT 101) on `homelab10`. The same container also runs Pi-hole, my main DNS server.
 
 So the Proxmox host I wanted to re-network was also my only way into the network. If I broke the switch port it sits on, or its Linux bridge, I would be locked out until I got home.
 
@@ -78,9 +78,9 @@ For every router change I used MikroTik's Safe Mode. In the RouterOS terminal, I
 
 Sprint 4 sounds scary: destroy the three Talos VMs and rebuild the cluster from Git. But it was safe to do remotely. Only the VMs changed, not Proxmox or the network, so CT 101 and Tailscale were never at risk. There was also no data to lose, because on 22 October the cluster had no persistent volumes, only `kube-system` pods.
 
-I also rotated the Talos PKI, because the old one had leaked into Git history and a chat. Then I ran `tofu apply`, applied each node's config, bootstrapped the cluster, installed Cilium without kube-proxy, installed Argo CD with two seed secrets, and let the sync waves bring up everything else.
+I also replaced the Talos PKI (the cluster's certificates and keys), because the old one had leaked into Git history and a chat. Then I ran `tofu apply` to recreate the VMs, applied each node's config and bootstrapped the cluster. After that I installed Cilium without kube-proxy, and Argo CD with two seed secrets (the Git deploy key and the Bitwarden token). Argo CD's sync waves (the order it deploys apps in) brought up everything else.
 
-One gotcha: my old `~/.talos/config` still had the old certificates, so `talosctl` failed with `x509: certificate signed by unknown authority`. A new PKI means you need a new client config too.
+One problem I hit: my old `~/.talos/config` still had the old certificates, so `talosctl` failed with `x509: certificate signed by unknown authority`. A new PKI means you need a new client config too.
 
 The rebuild took a few hours. I didn't time it.
 
@@ -88,7 +88,7 @@ At the end of Sprint 4, I wrote the whole VLAN 50 change as two draft pull reque
 
 ## The day I lost access anyway
 
-Back to 2 November. At 05:53 a short power blip hit the house. Everything is on a UPS, so nothing lost power, but the blip probably caused a link flap. That triggered a known bug in the `e1000e` driver of the host's onboard Intel NIC, and the NIC hung. Proxmox kept running, but it was off the network for about eight and a half hours.
+Back to 2 November. At 05:53 a short power blip hit the house. Everything is on a UPS, so nothing lost power, but the blip probably made the network link drop and come back (a link flap). That triggered a known bug in the `e1000e` driver of the host's built-in Intel network card, and the network card froze. Proxmox kept running, but it was off the network for about eight and a half hours.
 
 CT 101 went down with it, and so did my Tailscale access and my main DNS. The NAS was still up, but it only knew one DNS server, the one that had just disappeared, so my monitoring reported it as down too.
 
@@ -147,19 +147,19 @@ systemd-run --on-active=5min --unit=vmbr0-rollback /bin/sh -c 'cp /root/interfac
 
 Because it runs on the host, it still works if the network drops, and after five minutes the old config comes back on its own. My checks passed, so I cancelled it with `systemctl stop vmbr0-rollback.timer`.
 
-The draft PRs had aged in three weeks. The `homelab-gitops` branch was 48 commits behind `main`, and the `homelab-infra` branch hit three merge conflicts. I rebased both before merging.
+After three weeks, the draft PRs were out of date. The `homelab-gitops` branch was 48 commits behind `main`, and the `homelab-infra` branch hit three merge conflicts. I rebased both before merging.
 
 Then I rebuilt the cluster on VLAN 50. Nothing locked me out and the network never went down, but a few things needed fixing:
 
 - Argo CD sync waves deadlocked, because the ServiceMonitor CRDs arrived in a later wave than the apps that needed them.
 
-- The NFS CSI controller landed on the control plane, which has no leg on the storage VLAN.
+- The NFS CSI controller was scheduled on the control plane node, which has no network interface on the storage VLAN.
 
 - My Cilium egress policy put every selected pod in default-deny until I set `enableDefaultDeny: false`.
 
 - Scanopy came back with an empty database. Its Postgres used local-path storage on a node I had just destroyed, so I restored it from the dump on the NAS.
 
-- Two days later, every request from the NAS to Traefik took about 6.4 seconds. The new storage leg meant replies took a different path, so the router dropped packets as invalid. A MikroTik `notrack` rule fixed it.
+- Two days later, every request from the NAS to Traefik took about 6.4 seconds. The workers now had a network interface on the storage VLAN, so their replies to the NAS skipped the router. The router only saw half of each connection and dropped the packets as invalid. A MikroTik `notrack` rule, which skips connection tracking for that traffic, fixed it.
 
 At the end of the rebuild I had three nodes on VLAN 50, a separate storage network, and all 24 apps Synced and Healthy in Argo CD.
 
