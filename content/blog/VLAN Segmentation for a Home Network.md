@@ -71,7 +71,7 @@ The router port has to be a trunk, because the router is the gateway for all of 
 
 The access point has two Wi-Fi networks: my internal Wi-Fi on VLAN 20 and a guest Wi-Fi on VLAN 30. The guest network can't reach my internal network.
 
-Port 4 was an access port on VLAN 40 until 21 November. To move the cluster I turned it into a trunk with native VLAN 40, so the Proxmox host's own address stays untagged and the VMs can be tagged with VLAN 50 or 70. On the Proxmox side, I made the `vmbr0` bridge VLAN-aware. The last two lines are what I added in `/etc/network/interfaces`:
+Port 4 was an access port on VLAN 40 until 21 November. To move the cluster, I changed it to a trunk with VLAN 40 as its native VLAN (the VLAN for untagged traffic). That way the Proxmox host's own address stays untagged, and the VMs can use VLAN 50 or 70 tags. On the Proxmox side, I made the `vmbr0` bridge VLAN-aware, so it can pass VLAN tags to the VMs. The last two lines are what I added in `/etc/network/interfaces`:
 
 ```text
 auto vmbr0
@@ -100,7 +100,7 @@ net1: virtio=...,bridge=vmbr0,tag=70
 
 At first I put the Talos nodes on VLAN 40 because the Proxmox host was already there, and everything worked.
 
-The problem is that traffic inside one VLAN never goes through the router. A node and the Proxmox host on the same subnet talk to each other directly over the switch, so no firewall rule can see that traffic. If something on the cluster got compromised, it could reach the Proxmox web UI and SSH on the host that runs the whole cluster.
+The problem is that traffic inside one VLAN never goes through the router. A node and the Proxmox host on the same subnet talk to each other directly over the switch, so no firewall rule can see that traffic. If something on the cluster got hacked, it could reach the Proxmox web UI and SSH on the host that runs the whole cluster.
 
 So I moved the nodes to VLAN 50. Now every packet from the cluster to anything else at home has to leave through the router, and the router decides what is allowed.
 
@@ -124,7 +124,7 @@ Rules are checked from the top, and the first rule that matches wins. My forward
 
 That last rule makes it default-deny. Any traffic between VLANs that I didn't write an accept rule for gets dropped.
 
-Rule order matters more than I thought. When I quizzed myself on my own rules, I thought a DNS query from VLAN 50 matched rule 37 (`K8S: DNS -> Pi-hole`). That was wrong, because rules 1–4 at the top already allow DNS from every VLAN and match first. If I moved the VLAN 50 drop (rule 46) above rule 37, DNS would still work through rules 1–4, but the rules below 37 would stop matching, so MinIO, Uptime Kuma push, monitoring and the Homepage widgets would break.
+Rule order matters more than I thought. When I quizzed myself on my own rules, I thought a DNS query from VLAN 50 matched rule 37 (`K8S: DNS -> Pi-hole`). That was wrong, because rules 1–4 at the top already allow DNS from every VLAN and match first. If I moved the VLAN 50 drop (rule 46) above rule 37, DNS would still work through rules 1–4. But the rules below 37 would stop matching, so MinIO, Uptime Kuma push, monitoring and the Homepage widgets would break.
 
 ## The VLAN 50 rules
 
@@ -170,9 +170,9 @@ add action=drop chain=forward comment="K8S: drop to local VLANs" \
 
 Be careful: `add` puts a new rule at the bottom of the chain, below the final drop, so it never matches. When I added these, I used `place-before=[find comment="Drop all other forward"]` so each rule landed above rule 47.
 
-One thing I learned here: Tailscale traffic doesn't arrive from a `100.x` address. My Tailscale subnet routers SNAT it, so the cluster sees the router's LAN address: a container on VLAN 40, or the NAS on VLAN 70. That's why the "into VLAN 50" rules allow `192.168.40.0/24` and the NAS too, as well as my client VLAN. Without it I would lose `kubectl` and the web UIs over Tailscale.
+One thing I learned here: Tailscale traffic doesn't arrive from a `100.x` address. My Tailscale subnet routers (the machines that forward Tailscale traffic into my home network) use SNAT: they replace the source address with their own LAN address. So the cluster sees a container on VLAN 40, or the NAS on VLAN 70. That's why the "into VLAN 50" rules allow `192.168.40.0/24` and the NAS too, as well as my client VLAN. Without it I would lose `kubectl` and the web UIs over Tailscale.
 
-I added all of these in MikroTik's Safe Mode, so if a rule had cut my session, RouterOS would have rolled it back.
+I added all of these in MikroTik's Safe Mode. If a rule had cut my SSH session, RouterOS would have undone my changes automatically.
 
 ## How I tested it
 
@@ -204,7 +204,7 @@ With a default drop at the end, anything I forgot to allow broke after the move.
 
 - Most Homepage widgets timed out, and the switch showed a red dot because ping was blocked. I added an address list for the widget targets and the ping rule.
 
-- Every request from the NAS to Traefik (my Kubernetes ingress) took about 6.4 seconds. The worker nodes also have a second network interface on VLAN 70, the storage VLAN, so their replies to the NAS went straight over VLAN 70 and skipped the router. The router only saw half of each connection and dropped the rest as invalid. A `notrack` rule in the raw table for the load balancer IPs fixed it, and requests went down to 12–24 ms.
+- Every request from the NAS to Traefik (my Kubernetes ingress) took about 6.4 seconds. The worker nodes also have a second network interface on VLAN 70, the storage VLAN, so their replies to the NAS went straight over VLAN 70 and skipped the router. The router only saw one direction of each connection, so its connection tracking marked the packets as invalid and dropped them. I fixed it with a `notrack` rule in the router's raw table for the load balancer IPs, which skips connection tracking for that traffic, and requests went down to 12–24 ms.
 
 ## A gap I found while writing this post
 
@@ -239,7 +239,7 @@ specs:
   # plus the same block for the homepage namespace, allowing only Homepage
 ```
 
-In this policy, `egressDeny` wins over any allow rule, and because it only blocks this one address, pods can still reach other VLAN 40 hosts like Pi-hole. I also set `enableDefaultDeny: false` so Cilium doesn't put every selected pod into default-deny, which broke things for me once before.
+In this policy, `egressDeny` (a rule that blocks outgoing traffic) wins over any allow rule. It only blocks this one address, so pods can still reach other VLAN 40 hosts like Pi-hole. I also set `enableDefaultDeny: false`, so Cilium doesn't block all other outgoing traffic from the selected pods (default-deny), which broke things for me once before.
 
 I tested it after the change:
 
