@@ -11,7 +11,7 @@ summary: "My only Proxmox host fell off the network for about 8.5 hours while I 
 
 On 2 November I was in Bangkok when my only Proxmox host, `homelab10`, fell off the network for about 8.5 hours. The host was still on. The network card was stuck.
 
-I wrote it up as a post-mortem, the same way I would at work, so next time I know what to do. I already told the travel side in [my post about migrating my homelab from Thailand](/blog/migrating-my-homelab-remotely-from-thailand/).
+I wrote it up as a post-mortem, the same way I would at work, so next time I know what to do. I already told the travel side in [my post about migrating my homelab from Thailand](/blog/migrating-my-homelab-remotely-from-thailand/). So this is demonstrate how to handle incident in a real production environment with root cause analysis.
 
 All times are UTC+7.
 
