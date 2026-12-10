@@ -98,7 +98,7 @@ At 14:22 my family gave the server's power button a short press. It shut down cl
 
 I wrote the full post-mortem, with the timeline, the root cause and the broken UPS shutdown I found that day, in [When the Proxmox Host Fell Off the Network](/blog/nic-hang-post-mortem/).
 
-My own changes didn't cause the outage, because I stuck to remote-safe tasks. The problem was having one box doing two critical jobs. The fix was already in my notes as an optional step, a second Tailscale subnet router on the Synology, and I hadn't done it. I set it up that afternoon and tested it, and the NAS took over as the primary route for all four subnets.
+The outage came from having one box doing two critical jobs. My own changes were safe, because I stuck to remote-safe tasks. The fix was already in my notes as an optional step, a second Tailscale subnet router on the Synology, and I hadn't done it. I set it up that afternoon and tested it, and the NAS took over as the primary route for all four subnets.
 
 It runs as a Docker Compose project in Synology's Container Manager. This is my compose file today (it also has VLAN 50 now):
 
@@ -187,4 +187,4 @@ At the end of the rebuild I had three nodes on VLAN 50, a separate storage netwo
 
 - Time the rebuild properly. The VLAN 50 rebuild took about three hours, mostly because pulling Talos images was slow that day.
 
-I wanted to see if I could run, and even tear down, my homelab from another country, and it worked. The risk didn't come from anything I typed, though. It came from a power blip and a design I hadn't questioned.
+I wanted to see if I could run, and even tear down, my homelab from another country, and it worked. The biggest risk came from a power blip and a design I hadn't questioned.
