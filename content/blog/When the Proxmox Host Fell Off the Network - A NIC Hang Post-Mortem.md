@@ -11,7 +11,7 @@ summary: "My only Proxmox host fell off the network for about 8.5 hours while I 
 
 On 2 November I was in Bangkok when my only Proxmox host, `homelab10`, fell off the network for about 8.5 hours. The host was still on. The network card was stuck.
 
-I wrote it up as a post-mortem, the same way I would at work, so next time I know what to do. I already told the travel side in [my post about migrating my homelab from Thailand](/blog/migrating-my-homelab-remotely-from-thailand/). So this is demonstrate how to handle incident in a real production environment with root cause analysis.
+I wrote it up as a post-mortem, the same way I would at work, so next time I know what to do. I already wrote about the travel side in [my post about migrating my homelab from Thailand](/blog/migrating-my-homelab-remotely-from-thailand/). This post shows how I would handle an incident in a real production environment, with a root cause analysis.
 
 All times are UTC+7.
 
@@ -19,7 +19,7 @@ All times are UTC+7.
 
 The "NAS down" alerts started around 06:00. I was sleeping, because I felt exhausted, and I only really started on my homelab around noon.
 
-My first guess was a power outage, because lately my home often has scheduled power outages. NUT has been a troublemaker for me before: after a power outage it powered off my Proxmox host right away, over and over. So I believed this was the same thing. This time it was the network card (NIC) that was stuck.
+My first guess was a power outage, because lately my home often has scheduled power outages. NUT has been a troublemaker for me before: after a power outage it powered off my Proxmox host right away, over and over. So I believed this was the same thing. But this time it was the network card (NIC) that was stuck.
 
 At first I just asked my mom if everything was turned on. Then I figured out that my Obsidian sync site, which runs on the NAS, was still up. That meant the NAS was up and the internet was up, but the NIC hang made everything on the Proxmox host go down. So I asked my brother-in-law to reboot it.
 
@@ -82,7 +82,7 @@ ExecStartPre=/bin/sleep 120
 
 Three weeks later, on 24 November, a real 1.5-hour power cut drained the UPS, and NUT shut everything down cleanly. So the fix worked for the problem I had on 2 November.
 
-It didn't last, though. When the power came back, the battery was still below 10 %, so the UPS reported low battery, and `nut-monitor` shut the host down again on every boot. That same day I replaced this override with a boot guard. It keeps the 2-minute delay, then waits up to about 55 minutes until the UPS is on mains with no low-battery or forced-shutdown flag before `nut-monitor` starts. So don't copy the override above as it is. I haven't tested the guard in a real low-battery boot yet. In a planned unplug test on 26 November it started right away, because the battery wasn't low. The full story is for another post.
+It didn't last, though. When the power came back, the battery was still below 10%, so the UPS reported low battery, and `nut-monitor` shut the host down again on every boot. That same day I replaced this override with a boot guard. It keeps the 2-minute delay, then waits up to about 55 minutes until the UPS is on mains with no low-battery or forced-shutdown flag before `nut-monitor` starts. So don't copy the override above as it is. I haven't tested the guard in a real low-battery boot yet. In a planned unplug test on 26 November it started right away, because the battery wasn't low. The full story is for another post.
 
 The outage also left my Proxmox Backup Server container (CT 105) unable to open its datastore on the NAS (`Permission denied (os error 13)`). `pct reboot 105` fixed it that time. It came back after the 24 November outage too, and I still don't know the real cause.
 
