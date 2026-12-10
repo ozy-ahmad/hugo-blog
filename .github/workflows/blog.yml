@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  HUGO_VERSION: "0.169.0"   # keep in sync with .devcontainer/Dockerfile (Renovate does this in Sprint 5)
+  HUGO_VERSION: "0.172.0"   # keep in sync with .devcontainer/Dockerfile (Renovate does this in Sprint 5)
   TZ: Asia/Kuala_Lumpur     # deterministic dates and future-post cutoff
 
 jobs:

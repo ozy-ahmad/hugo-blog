@@ -10,7 +10,7 @@ permissions:
   issues: write
 
 env:
-  HUGO_VERSION: "0.169.0"   # Renovate keeps this in sync too
+  HUGO_VERSION: "0.172.0"   # Renovate keeps this in sync too
 
 jobs:
   links:
